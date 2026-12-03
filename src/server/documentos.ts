@@ -1,4 +1,6 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
+import { ErrorNegocio } from '@/server/accion'
 import { prisma } from '@/lib/db'
 import { dbAuditado } from '@/lib/auditoria'
 import { subirArchivo, eliminarArchivo } from '@/server/storage'
@@ -53,6 +55,7 @@ export async function esDocumentoPropio(usuario: UsuarioSesion, doc: { entidadTi
 }
 
 type DatosSubida = {
+  subidaId?: string
   entidadTipo: string
   entidadId: string
   tipoDocumentoId?: string | null
@@ -64,11 +67,25 @@ type DatosSubida = {
   ocultoAutoservicio?: boolean
 }
 
+/** El id de subida solo permite recuperar el resultado de SU mismo envío. */
+export async function documentoDeSubidaPrevia(subidaId: string, usuarioId: string, datos: { entidadTipo: string; entidadId: string }) {
+  const previo = await prisma.documento.findUnique({ where: { id: subidaId } })
+  if (!previo) return null
+  if (previo.subidoPorId !== usuarioId || previo.entidadTipo !== datos.entidadTipo || previo.entidadId !== datos.entidadId) {
+    throw new ErrorNegocio('La referencia de subida no corresponde a este envío. Vuelve a adjuntar el archivo.')
+  }
+  return previo
+}
+
 export async function guardarDocumento(
   usuario: UsuarioSesion,
   datos: DatosSubida,
   archivo: { nombre: string; mimeType: string; contenido: Buffer },
 ) {
+  if (datos.subidaId) {
+    const previo = await documentoDeSubidaPrevia(datos.subidaId, usuario.id, datos)
+    if (previo) return { ...previo, reutilizado: true }
+  }
   // Nivel de acceso heredado del tipo de documento (si hay)
   let nivelAcceso: 'GENERAL' | 'RRHH' | 'SST_MEDICO' | 'JURIDICA' | 'ADMIN' = 'GENERAL'
   if (datos.tipoDocumentoId) {
@@ -88,8 +105,9 @@ export async function guardarDocumento(
   const prefijo = `${datos.entidadTipo.toLowerCase()}/${datos.entidadId}`
   const subido = await subirArchivo(prefijo, archivo.nombre, archivo.contenido, archivo.mimeType)
 
-  const doc = await dbAuditado.documento.create({
+  const crear = () => dbAuditado.documento.create({
     data: {
+      ...(datos.subidaId ? { id: datos.subidaId } : {}),
       entidadTipo: datos.entidadTipo,
       entidadId: datos.entidadId,
       tipoDocumentoId: datos.tipoDocumentoId || null,
@@ -99,6 +117,7 @@ export async function guardarDocumento(
       storagePath: subido.storagePath,
       mimeType: subido.mimeType,
       tamanoBytes: subido.tamanoBytes,
+      sha256: createHash('sha256').update(archivo.contenido).digest('hex'),
       fechaVencimiento: parseFechaISO(datos.fechaVencimiento),
       nivelAcceso,
       sedeId: datos.sedeId || null,
@@ -106,6 +125,20 @@ export async function guardarDocumento(
       ocultoAutoservicio: datos.ocultoAutoservicio === true,
     },
   })
+  let doc
+  try {
+    doc = await crear()
+  } catch (error) {
+    // Dos reintentos pueden llegar juntos. La PK permite publicar solo un documento.
+    if (datos.subidaId && error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
+      await eliminarArchivo(subido.storagePath).catch(() => {})
+      const previo = await documentoDeSubidaPrevia(datos.subidaId, usuario.id, datos)
+      if (previo) {
+        return { ...previo, reutilizado: true }
+      }
+    }
+    throw error
+  }
 
   // Si el documento tiene fecha de vencimiento, publica un Vencimiento (alertas)
   if (doc.fechaVencimiento) {

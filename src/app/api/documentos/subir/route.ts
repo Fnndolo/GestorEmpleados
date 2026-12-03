@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { headers } from 'next/headers'
 import { obtenerSesion } from '@/server/sesion'
 import { tienePermiso } from '@/server/sesion'
-import { guardarDocumento } from '@/server/documentos'
+import { documentoDeSubidaPrevia, guardarDocumento } from '@/server/documentos'
+import { z } from 'zod'
 import { ejecutarConContexto } from '@/server/contexto'
 import { prisma } from '@/lib/db'
 import { avisarPorRol } from '@/server/notificaciones/avisar'
@@ -17,7 +18,9 @@ export async function POST(req: NextRequest) {
   const usuario = await obtenerSesion()
   if (!usuario) return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
 
-  const form = await req.formData()
+  let form: FormData
+  try { form = await req.formData() }
+  catch { return NextResponse.json({ error: 'No se recibió completo el archivo. Vuelve a enviarlo.' }, { status: 400 }) }
   const archivo = form.get('archivo')
   // Lo que pasa de 4 MB no cabe en el cuerpo de una función de Vercel: el
   // navegador lo deja antes en el depósito temporal y aquí llega su referencia.
@@ -31,6 +34,10 @@ export async function POST(req: NextRequest) {
 
   const entidadTipo = String(form.get('entidadTipo') ?? '')
   const entidadId = String(form.get('entidadId') ?? '')
+  const subidaId = String(form.get('subidaId') ?? '')
+  if (subidaId && !z.uuid().safeParse(subidaId).success) {
+    return NextResponse.json({ error: 'La referencia de subida no es válida. Vuelve a adjuntar el archivo.' }, { status: 400 })
+  }
   if (!entidadTipo || !entidadId) {
     return NextResponse.json({ error: 'Faltan datos de la entidad' }, { status: 400 })
   }
@@ -85,6 +92,16 @@ export async function POST(req: NextRequest) {
     }
   }
   if (!permitido) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 })
+  if (subidaId) {
+    try {
+      const previo = await documentoDeSubidaPrevia(subidaId, usuario.id, { entidadTipo, entidadId })
+      // También cuando el temporal se retiró después de guardar y se perdió la respuesta.
+      if (previo) return NextResponse.json({ ok: true, id: previo.id })
+    } catch (error) {
+      if (error instanceof ErrorNegocio) return NextResponse.json({ error: error.message }, { status: 409 })
+      throw error
+    }
+  }
 
   let datosArchivo: { nombre: string; mimeType: string; contenido: Buffer }
   if (archivo instanceof File) {
@@ -107,6 +124,7 @@ export async function POST(req: NextRequest) {
         guardarDocumento(
           usuario,
           {
+            subidaId: subidaId || undefined,
             entidadTipo,
             entidadId,
             tipoDocumentoId: (form.get('tipoDocumentoId') as string) || null,
@@ -123,7 +141,7 @@ export async function POST(req: NextRequest) {
     // Documento aportado por el propio colaborador a su ficha: avisar a Talento
     // Humano para que lo revise y clasifique (queda auditado quién lo subió).
     if (archivoRef) await borrarPdfTemporal(archivoRef, usuario.id).catch(() => {})
-    if (esAporteDelColaborador) {
+    if (esAporteDelColaborador && !('reutilizado' in doc)) {
       const colab = await prisma.colaborador.findUnique({ where: { id: entidadId }, select: { nombres: true, apellidos: true } })
       await avisarPorRol(['Recursos Humanos', 'Administrador'], {
         evento: 'documento_aportado',
@@ -137,6 +155,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true, id: doc.id })
   } catch (e) {
+    if (e instanceof ErrorNegocio) return NextResponse.json({ error: e.message }, { status: 400 })
     console.error('Error subiendo documento:', e)
     return NextResponse.json({ error: 'No se pudo guardar el documento' }, { status: 500 })
   }

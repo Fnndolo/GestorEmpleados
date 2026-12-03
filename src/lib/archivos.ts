@@ -18,6 +18,7 @@
  * En local se envían partes pequeñas al servidor. En Supabase se usa TUS,
  * con reintentos sin volver a enviar todo el documento.
  */
+import { mensajeErrorSubida } from './errores-subida'
 
 /** Capacidad del campo Documento.tamanoBytes (PostgreSQL int4). */
 export const MAX_PDF_BYTES = 2 ** 31 - 1
@@ -115,7 +116,7 @@ export async function subirArchivoTemporal(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ bytes: archivo.size, nombre: archivo.name, mimeType, modo }),
-  })
+  }).catch((e: unknown) => { throw new Error(mensajeErrorSubida(e)) })
   const plan = (await previo.json().catch(() => null)) as {
     modo?: string; reanudable?: SubidaReanudable; ref?: string; error?: string
   } | null

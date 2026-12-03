@@ -19,7 +19,8 @@ import { Pill, type PillTone } from '@/components/ui-kit'
 import type { SituacionComprobante } from '@/lib/comprobante-permiso'
 import { responderContrapropuesta, corregirMiSoporte, entregarComprobantePermiso, cancelarSolicitud } from './acciones'
 import { NuevaSolicitud, type EdicionPermiso } from './nueva-solicitud'
-import { subirDocumentoForm } from '@/lib/subir-documento'
+import { idSubidaDocumento, subirDocumentoForm } from '@/lib/subir-documento'
+import { mensajeErrorSubida } from '@/lib/errores-subida'
 
 /** El estado se lee de un vistazo por color, no solo por texto. */
 const TONO_ESTADO: Record<string, PillTone> = {
@@ -165,19 +166,33 @@ export function MisSolicitudes({ solicitudes }: { solicitudes: SolicitudItem[] }
   // Un comprobante puede ser varios archivos (la cita y la constancia, o las dos caras).
   const [archivosComprobante, setArchivosComprobante] = useState<{ permisoId: string; files: File[] } | null>(null)
   const [enviandoComprobante, setEnviandoComprobante] = useState<string | null>(null)
+  const subidos = useRef(new WeakMap<File, Set<string>>())
+
+  async function subirSoporte(file: File, entidadTipo: 'Solicitud' | 'Permiso', entidadId: string, nombre: string) {
+    const destino = `${entidadTipo}:${entidadId}`
+    if (subidos.current.get(file)?.has(destino)) return
+    const fd = new FormData()
+    fd.append('archivo', await reducirImagen(file))
+    fd.append('subidaId', idSubidaDocumento(file, entidadTipo, entidadId))
+    fd.append('entidadTipo', entidadTipo)
+    fd.append('entidadId', entidadId)
+    fd.append('nombre', nombre)
+    const up = await subirDocumentoForm(fd)
+    if (!up.ok) {
+      const datos = await up.json().catch(() => null) as { error?: string } | null
+      throw new Error(datos?.error ?? `No se pudo subir ${file.name}.`)
+    }
+    const destinos = subidos.current.get(file) ?? new Set<string>()
+    destinos.add(destino)
+    subidos.current.set(file, destinos)
+  }
 
   async function enviarComprobante(permisoId: string) {
     if (archivosComprobante?.permisoId !== permisoId || archivosComprobante.files.length === 0) { toast.error('Adjunta el comprobante de asistencia.'); return }
     setEnviandoComprobante(permisoId)
     try {
       for (const file of archivosComprobante.files) {
-        const fd = new FormData()
-        fd.append('archivo', await reducirImagen(file))
-        fd.append('entidadTipo', 'Permiso')
-        fd.append('entidadId', permisoId)
-        fd.append('nombre', `Comprobante de asistencia — ${file.name}`)
-        const up = await subirDocumentoForm(fd)
-        if (!up.ok) throw new Error(`No se pudo subir ${file.name}.`)
+        await subirSoporte(file, 'Permiso', permisoId, `Comprobante de asistencia — ${file.name}`)
       }
       const res = await entregarComprobantePermiso({ permisoId })
       if (!res.ok) throw new Error(res.error)
@@ -185,7 +200,7 @@ export function MisSolicitudes({ solicitudes }: { solicitudes: SolicitudItem[] }
       setArchivosComprobante(null)
       router.refresh()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo enviar el comprobante.')
+      toast.error(mensajeErrorSubida(e))
     } finally {
       setEnviandoComprobante(null)
     }
@@ -199,13 +214,7 @@ export function MisSolicitudes({ solicitudes }: { solicitudes: SolicitudItem[] }
     setCorrigiendo(solicitudId)
     try {
       for (const file of archivosSoporte.files) {
-        const fd = new FormData()
-        fd.append('archivo', await reducirImagen(file))
-        fd.append('entidadTipo', 'Solicitud')
-        fd.append('entidadId', solicitudId)
-        fd.append('nombre', `${corregido ? 'Soporte corregido' : 'Soporte solicitud'} — ${file.name}`)
-        const up = await subirDocumentoForm(fd)
-        if (!up.ok) throw new Error(`No se pudo subir ${file.name}.`)
+        await subirSoporte(file, 'Solicitud', solicitudId, `${corregido ? 'Soporte corregido' : 'Soporte solicitud'} — ${file.name}`)
       }
       const res = await corregirMiSoporte({ solicitudId })
       if (!res.ok) throw new Error(res.error)
@@ -215,7 +224,7 @@ export function MisSolicitudes({ solicitudes }: { solicitudes: SolicitudItem[] }
       setArchivosSoporte(null)
       router.refresh()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo enviar el soporte.')
+      toast.error(mensajeErrorSubida(e))
     } finally {
       setCorrigiendo(null)
     }
