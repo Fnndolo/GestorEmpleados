@@ -1,3 +1,4 @@
+import { puedeResolverPaso, selectJefeCuenta, jefeConCuenta } from '@/lib/aprobacion-regla'
 import 'server-only'
 import { prisma } from '@/lib/db'
 import { tienePermiso, type UsuarioSesion } from '@/server/sesion'
@@ -10,11 +11,10 @@ import { tienePermiso, type UsuarioSesion } from '@/server/sesion'
 export async function contarAprobacionesPendientes(usuario: UsuarioSesion): Promise<number> {
   if (!tienePermiso(usuario, 'autoservicio', 'APROBAR')) return 0
 
-  const esAdminRrhh = ['Administrador', 'Recursos Humanos', 'Subgerencia'].includes(usuario.rolNombre)
   const solicitudes = await prisma.solicitud.findMany({
     where: { estado: 'EN_APROBACION', pasos: { some: { estado: 'PENDIENTE' } } },
     select: {
-      colaborador: { select: { jefeInmediatoId: true } },
+      colaborador: { select: { jefeInmediatoId: true, ...selectJefeCuenta } },
       pasos: { orderBy: { orden: 'asc' }, select: { estado: true, usaJefeInmediato: true, rolAprobador: true } },
     },
   })
@@ -22,8 +22,7 @@ export async function contarAprobacionesPendientes(usuario: UsuarioSesion): Prom
   return solicitudes.filter((s) => {
     const pasoActual = s.pasos.find((p) => p.estado === 'PENDIENTE')
     if (!pasoActual) return false
-    if (esAdminRrhh) return true
-    if (pasoActual.usaJefeInmediato) return usuario.colaboradorId === s.colaborador.jefeInmediatoId
-    return pasoActual.rolAprobador === usuario.rolNombre
+    // El Administrador las ve en la bandeja (solo lectura) pero no las resuelve: no cuentan.
+    return puedeResolverPaso(usuario, pasoActual, { jefeInmediatoId: s.colaborador.jefeInmediatoId, jefeConCuenta: jefeConCuenta(s.colaborador) })
   }).length
 }

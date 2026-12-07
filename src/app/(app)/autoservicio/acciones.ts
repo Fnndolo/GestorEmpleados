@@ -1,5 +1,6 @@
 'use server'
 
+import { puedeResolverPaso, selectJefeCuenta } from '@/lib/aprobacion-regla'
 import { validarFechasIncapacidad } from '@/server/incapacidades'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
@@ -538,12 +539,13 @@ export const resolverPaso = accion(
 )
 
 async function usuarioPuedeResolver(usuario: UsuarioSesion, paso: { usaJefeInmediato: boolean; rolAprobador: string | null; solicitud: { colaborador: { jefeInmediatoId: string | null } } }): Promise<boolean> {
-  // RRHH/Admin/Subgerencia pueden resolver cualquier paso (pueden saltar el nivel 1)
-  if (['Administrador', 'Recursos Humanos', 'Subgerencia'].includes(usuario.rolNombre)) return true
-  if (paso.usaJefeInmediato) {
-    return usuario.colaboradorId != null && usuario.colaboradorId === paso.solicitud.colaborador.jefeInmediatoId
-  }
-  return paso.rolAprobador != null && usuario.rolNombre === paso.rolAprobador
+  // Paso del jefe: solo el jefe (Talento Humano solo si el jefe no tiene cuenta activa).
+  // El Administrador solo ve cómo va el proceso: no aprueba.
+  const jefeId = paso.solicitud.colaborador.jefeInmediatoId
+  const jefe = paso.usaJefeInmediato && jefeId
+    ? await prisma.colaborador.findUnique({ where: { id: jefeId }, select: selectJefeCuenta.jefeInmediato.select })
+    : null
+  return puedeResolverPaso(usuario, paso, { jefeInmediatoId: jefeId, jefeConCuenta: jefe?.usuario?.estado === 'ACTIVO' })
 }
 
 async function ejecutarEfecto(solicitudId: string, usuarioId: string, opts?: { constancia?: string; comentario?: string | null }) {

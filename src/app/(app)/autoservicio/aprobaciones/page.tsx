@@ -1,3 +1,4 @@
+import { puedeResolverPaso, puedeVerPaso, jefeConCuenta } from '@/lib/aprobacion-regla'
 import Link from 'next/link'
 import { requerirPermiso, tienePermiso, alcanceDe } from '@/server/sesion'
 import { Button } from '@/components/ui/button'
@@ -32,8 +33,11 @@ export default async function AprobacionesPage({ searchParams }: { searchParams:
   // Plazo del comprobante de asistencia (Ajustes → Empresa), para mostrarlo al aprobar un permiso.
   const plazoComprobante = await plazoComprobanteDias()
 
-  // Solicitudes con un paso pendiente que este usuario puede resolver
-  const esAdminRrhh = ['Administrador', 'Recursos Humanos', 'Subgerencia'].includes(usuario.rolNombre)
+  // Mientras está en el jefe inmediato, solo el jefe la ve. Luego Talento Humano
+  // la resuelve y el Administrador la sigue en solo lectura (ver lib/aprobacion-regla).
+  type ColRegla = { jefeInmediatoId: string | null; jefeInmediato: { usuario: { estado: string } | null } | null }
+  const regla = (s: { colaborador: ColRegla }) => ({ jefeInmediatoId: s.colaborador.jefeInmediatoId, jefeConCuenta: jefeConCuenta(s.colaborador) })
+  const puedeResolver = (s: { colaborador: ColRegla }, paso: { usaJefeInmediato: boolean; rolAprobador: string | null }) => puedeResolverPaso(usuario, paso, regla(s))
 
   const solicitudes = await prisma.solicitud.findMany({
     where: {
@@ -41,7 +45,7 @@ export default async function AprobacionesPage({ searchParams }: { searchParams:
       pasos: { some: { estado: 'PENDIENTE' } },
     },
     include: {
-      colaborador: { select: { nombres: true, apellidos: true, fotoPath: true, jefeInmediatoId: true, sede: { select: { nombre: true } } } },
+      colaborador: { select: { nombres: true, apellidos: true, fotoPath: true, jefeInmediatoId: true, sede: { select: { nombre: true } }, jefeInmediato: { select: { nombres: true, apellidos: true, usuario: { select: { estado: true } } } } } },
       pasos: { orderBy: { orden: 'asc' } },
     },
     orderBy: { creadoEn: 'asc' },
@@ -51,9 +55,7 @@ export default async function AprobacionesPage({ searchParams }: { searchParams:
   const visibles = solicitudes.filter((s) => {
     const pasoActual = s.pasos.find((p) => p.estado === 'PENDIENTE')
     if (!pasoActual) return false
-    if (esAdminRrhh) return true
-    if (pasoActual.usaJefeInmediato) return usuario.colaboradorId === s.colaborador.jefeInmediatoId
-    return pasoActual.rolAprobador === usuario.rolNombre
+    return puedeVerPaso(usuario, pasoActual, regla(s))
   })
 
   // Documentos adjuntos de las solicitudes visibles
@@ -135,6 +137,11 @@ export default async function AprobacionesPage({ searchParams }: { searchParams:
               pasoId: pasoActual.id,
               tipo: s.tipo,
               esPasoJefe: pasoActual.usaJefeInmediato,
+              // Administrador: ve en qué va, sin botones para decidir.
+              soloVer: !puedeResolver(s, pasoActual),
+              pendienteDe: pasoActual.usaJefeInmediato
+                ? (s.colaborador.jefeInmediato ? `${s.colaborador.jefeInmediato.nombres} ${s.colaborador.jefeInmediato.apellidos} (jefe inmediato)` : 'Jefe inmediato')
+                : 'Talento Humano',
               colaborador: `${s.colaborador.nombres} ${s.colaborador.apellidos}`,
               colaboradorId: s.colaboradorId,
               iniciales: iniciales(s.colaborador.nombres, s.colaborador.apellidos),

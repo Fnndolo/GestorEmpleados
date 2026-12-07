@@ -27,7 +27,12 @@ import { resolverPaso, emitirCertificacion, previsualizarCertificacion, proponer
 import { subirDocumentoForm } from '@/lib/subir-documento'
 
 type Solicitud = {
-  id: string; pasoId: string; tipo: string; esPasoJefe: boolean; colaborador: string; colaboradorId: string; sede: string
+  id: string; pasoId: string; tipo: string; esPasoJefe: boolean
+  /** Solo seguimiento (Administrador): se ve en qué va, sin decidir. */
+  soloVer: boolean
+  /** Quién tiene la solicitud ahora. */
+  pendienteDe: string
+  colaborador: string; colaboradorId: string; sede: string
   iniciales: string; fotoUrl: string | null
   /** Fecha corta de radicación ("16 sep"). */
   creadoEn: string
@@ -288,7 +293,7 @@ export function BandejaAprobaciones({ solicitudes, plazoComprobanteDias }: { sol
                     )}
                   </div>
                 )}
-                {s.tipo === 'PERMISO' && !s.licenciaDerecho && cambioFechas !== s.pasoId && (
+                {s.tipo === 'PERMISO' && !s.soloVer && !s.licenciaDerecho && cambioFechas !== s.pasoId && (
                   <div className="mt-2">{toggleComprobante(s.pasoId)}</div>
                 )}
               </div>
@@ -298,7 +303,11 @@ export function BandejaAprobaciones({ solicitudes, plazoComprobanteDias }: { sol
             {/* Formulario de cambio de fechas (solo el jefe inmediato).
                 Permiso: aprueba con otro día de una vez. Vacaciones: envía una
                 contrapropuesta que el colaborador acepta o rechaza (RIT art. 29 lit. c). */}
-            {cambioFechas === s.pasoId ? (
+            {s.soloVer ? (
+              <p className="mt-3 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+                Pendiente de <b className="text-foreground">{s.pendienteDe}</b>. Solo puedes ver cómo va; la aprueba quien corresponde.
+              </p>
+            ) : cambioFechas === s.pasoId ? (
               <div className="mt-3 rounded-lg border p-3 space-y-3">
                 <p className="text-sm font-medium">{s.tipo === 'PERMISO' ? 'Aprobar proponiendo otro día' : 'Proponer otras fechas'}</p>
                 {s.tipo === 'VACACIONES' && (

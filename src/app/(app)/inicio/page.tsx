@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { puedeResolverPaso, jefeConCuenta, selectJefeCuenta } from '@/lib/aprobacion-regla'
 import { requerirSesion, tienePermiso } from '@/server/sesion'
 import { hrefsVisibles } from '@/lib/navegacion'
 import { prisma } from '@/lib/db'
@@ -43,20 +44,17 @@ export default async function InicioPage() {
           where: { estado: 'EN_APROBACION', pasos: { some: { estado: 'PENDIENTE' } } },
           include: {
             pasos: { orderBy: { orden: 'asc' as const } },
-            colaborador: { select: { jefeInmediatoId: true } },
+            colaborador: { select: { jefeInmediatoId: true, ...selectJefeCuenta } },
           },
         })
       : Promise.resolve([]),
   ])
 
   // Mismo filtro que la bandeja de aprobaciones: solo las que este usuario puede resolver.
-  const esAdminRrhh = ['Administrador', 'Recursos Humanos', 'Subgerencia'].includes(usuario.rolNombre)
   const porAprobar = solicitudesPendientes.filter((s) => {
     const paso = s.pasos.find((p) => p.estado === 'PENDIENTE')
     if (!paso) return false
-    if (esAdminRrhh) return true
-    if (paso.usaJefeInmediato) return usuario.colaboradorId === s.colaborador.jefeInmediatoId
-    return paso.rolAprobador === usuario.rolNombre
+    return puedeResolverPaso(usuario, paso, { jefeInmediatoId: s.colaborador.jefeInmediatoId, jefeConCuenta: jefeConCuenta(s.colaborador) })
   }).length
 
   const vencidos = vencimientos.filter((v) => v.fechaVencimiento < hoy).length
