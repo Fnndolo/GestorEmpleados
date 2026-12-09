@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { BellRing, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
+import { cn } from '@/lib/utils'
 
 /**
  * Banner que invita a activar las notificaciones push del dispositivo. Aparece
@@ -22,7 +23,7 @@ function base64ToUint8Array(base64: string): Uint8Array {
 
 const OCULTO_KEY = 'sg-banner-push-oculto'
 
-export function BannerPush() {
+export function BannerPush({ compacto = false }: { compacto?: boolean }) {
   const [mostrar, setMostrar] = useState(false)
   const [trabajando, setTrabajando] = useState(false)
 
@@ -87,17 +88,17 @@ export function BannerPush() {
   return (
     // Una sola línea: es un ofrecimiento, no una tarea pendiente. Solo aparece
     // en Inicio, así que no compite con el contenido de las demás pantallas.
-    <div className="mt-3 flex items-center gap-2 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1.5 text-[13px]">
-      <BellRing className="size-3.5 shrink-0 text-primary" />
-      <p className="min-w-0 flex-1 truncate">
-        Activa las notificaciones para recibir los avisos en este dispositivo.
+    <div className={cn('mt-3 flex flex-wrap items-center gap-2 text-[13px]', compacto ? 'border-t pt-4 text-muted-foreground' : 'rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1.5')}>
+      <BellRing className="size-3.5 shrink-0" aria-hidden="true" />
+      <p className="min-w-0 flex-1 basis-36">
+        {compacto ? 'Recibe los avisos también en este dispositivo.' : 'Activa las notificaciones para recibir los avisos en este dispositivo.'}
       </p>
-      <Button size="sm" className="h-7 shrink-0 px-2.5 text-xs" onClick={activar} disabled={trabajando}>
+      <Button size="sm" variant={compacto ? 'ghost' : 'default'} className="min-h-10 shrink-0 px-2.5 text-xs sm:min-h-7" onClick={activar} disabled={trabajando}>
         {trabajando ? <Spinner /> : null} Activar
       </Button>
       <Button
         variant="ghost" size="icon" aria-label="Ahora no" onClick={ocultar}
-        className="size-7 shrink-0 text-muted-foreground"
+        className="size-10 shrink-0 text-muted-foreground sm:size-7"
       >
         <X className="size-3.5" />
       </Button>
