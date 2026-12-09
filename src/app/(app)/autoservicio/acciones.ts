@@ -282,7 +282,7 @@ export const crearSolicitud = accion(
     // Si el jefe inmediato YA tiene autoridad de empresa (Talento Humano/Gerencia/Admin),
     // su única aprobación cubre ambos niveles y no se agrega un paso de Talento Humano aparte
     // (p. ej. Andrés cuyo jefe inmediato es Laura, administradora/Talento Humano).
-    const ROLES_EMPRESA = ['Administrador', 'Recursos Humanos', 'Subgerencia']
+    const ROLES_EMPRESA = ['Administrador', 'Recursos Humanos']
     const jefeEsEmpresa = !!colab.jefeInmediato?.usuario?.rol && ROLES_EMPRESA.includes(colab.jefeInmediato.usuario.rol.nombre)
     // "Registro": lo valida Talento Humano, no lo decide el jefe.
     const esRegistro = d.tipo === 'INCAPACIDAD' || (d.tipo === 'LICENCIA' && esDerecho(d.licenciaTipo!))
@@ -384,9 +384,9 @@ async function avisarAprobadoresDelPaso(solicitudId: string, orden: number, modo
     })
     if (jefe?.usuarioId) await avisar(jefe.usuarioId, opts)
   } else if (paso.rolAprobador) {
-    // Talento Humano: RRHH + Subgerencia + Administrador (la coordinadora de TH es administradora)
+    // Talento Humano aprueba; el Administrador recibe el aviso para seguir el proceso.
     const usuarios = await prisma.user.findMany({
-      where: { estado: 'ACTIVO', rol: { nombre: { in: [paso.rolAprobador, 'Subgerencia', 'Administrador'] } } },
+      where: { estado: 'ACTIVO', rol: { nombre: { in: [paso.rolAprobador, 'Administrador'] } } },
       select: { id: true },
     })
     for (const u of usuarios) await avisar(u.id, opts)

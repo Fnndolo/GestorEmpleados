@@ -3,13 +3,13 @@
  * Mientras el paso es del jefe inmediato, SOLO el jefe la ve (nadie más se entera
  * hasta que él la apruebe). Excepción: si el jefe no tiene cuenta activa en la app,
  * Talento Humano la toma para que no quede atascada.
- * Pasos de Talento Humano: RRHH/Subgerencia resuelven; el Administrador solo ve.
+ * Pasos de Talento Humano: solo Recursos Humanos resuelve; el Administrador solo ve.
  */
 export type ReglaUsuario = { rolNombre: string; colaboradorId: string | null }
 export type ReglaPaso = { usaJefeInmediato: boolean; rolAprobador: string | null }
 export type ReglaColaborador = { jefeInmediatoId: string | null; jefeConCuenta: boolean }
 
-const TALENTO_HUMANO = ['Recursos Humanos', 'Subgerencia']
+const TALENTO_HUMANO = ['Recursos Humanos']
 
 export function puedeResolverPaso(u: ReglaUsuario, paso: ReglaPaso, c: ReglaColaborador): boolean {
   const esTH = TALENTO_HUMANO.includes(u.rolNombre)
