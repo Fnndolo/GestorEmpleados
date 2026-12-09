@@ -1,6 +1,6 @@
 import { requerirPermiso, tienePermiso } from '@/server/sesion'
 import { prisma } from '@/lib/db'
-import { Encabezado } from '@/components/shell/encabezado'
+import { BotonVolver } from '@/components/shell/volver'
 import { NovedadesCliente, BuscadorNovedades } from './novedades-cliente'
 import { filtroBusquedaColaborador, whereColaboradores } from '@/server/consultas/colaboradores'
 import { formatFechaISO, formatFechaCorta, hoyBogota } from '@/lib/fechas'
@@ -9,12 +9,16 @@ import Link from 'next/link'
 import { Inbox } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { urlFoto } from '@/lib/foto'
+import { filtrosRangoNovedades, leerRangoNovedades } from '@/lib/novedades-fechas'
+import { FiltroFechasNovedades } from './filtro-fechas'
 
 export const metadata = { title: 'Novedades · Smart Gadgets RH' }
 
-export default async function NovedadesPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
+export default async function NovedadesPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; desde?: string; hasta?: string }> }) {
   const usuario = await requerirPermiso('novedades', 'VER')
-  const { tab = 'permisos', q = '' } = await searchParams
+  const { tab = 'permisos', q = '', desde = '', hasta = '' } = await searchParams
+  const fechas = filtrosRangoNovedades(desde, hasta)
+  const errorFechas = leerRangoNovedades(desde, hasta).error
   const puedeCrear = tienePermiso(usuario, 'novedades', 'CREAR')
   const puedeEditar = tienePermiso(usuario, 'novedades', 'EDITAR')
   const puedeEliminar = tienePermiso(usuario, 'novedades', 'ELIMINAR')
@@ -43,13 +47,13 @@ export default async function NovedadesPage({ searchParams }: { searchParams: Pr
     : 0
 
   const [vacaciones, incapacidades, licencias, permisos, bonificaciones, horasExtra, sedes, areas] = await Promise.all([
-    prisma.vacaciones.findMany({ where: filtroSede, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
-    prisma.incapacidad.findMany({ where: filtroSede, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
-    prisma.licencia.findMany({ where: filtroSede, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
-    prisma.permiso.findMany({ where: filtroSede, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
-    prisma.bonificacion.findMany({ where: filtroSede, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
+    prisma.vacaciones.findMany({ where: { ...filtroSede, ...fechas.periodo }, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
+    prisma.incapacidad.findMany({ where: { ...filtroSede, ...fechas.periodo }, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
+    prisma.licencia.findMany({ where: { ...filtroSede, ...fechas.periodo }, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
+    prisma.permiso.findMany({ where: { ...filtroSede, ...fechas.puntual }, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
+    prisma.bonificacion.findMany({ where: { ...filtroSede, ...fechas.bonificacion }, include: incCol, orderBy: { creadoEn: 'desc' }, take: 100 }),
     // Horas extra autorizadas desde autoservicio (la autorización, no el pago).
-    prisma.autorizacionHorasExtra.findMany({ where: filtroSede, include: incCol, orderBy: { fecha: 'desc' }, take: 100 }),
+    prisma.autorizacionHorasExtra.findMany({ where: { ...filtroSede, ...fechas.puntual }, include: incCol, orderBy: { fecha: 'desc' }, take: 100 }),
     // Para las vacaciones colectivas (toda la empresa, una sede o un área).
     prisma.sede.findMany({ where: { activa: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } }),
     prisma.area.findMany({ select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } }),
@@ -91,15 +95,18 @@ export default async function NovedadesPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="max-w-7xl">
-      <Encabezado
-        titulo="Novedades"
-        volver
-        centro={<BuscadorNovedades tab={tab} busqueda={q} />}
-        centroEnLinea
-        acciones={puedeAprobar && (
+      <header className="mb-4 flex items-center gap-1.5 sm:gap-3" data-testid="cabecera-novedades">
+        <div className="flex shrink-0 items-center gap-1">
+          <BotonVolver className="-ml-2 h-8 w-6 sm:w-8" />
+          <h1 className="whitespace-nowrap text-lg font-semibold tracking-tight sm:text-2xl">Novedades</h1>
+        </div>
+        <div className="min-w-0 flex-1 sm:max-w-sm"><BuscadorNovedades tab={tab} busqueda={q} /></div>
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <FiltroFechasNovedades key={`${desde}:${hasta}`} desde={desde} hasta={hasta} errorServidor={errorFechas} bonificaciones={tab === 'bonificaciones'} />
+          {puedeAprobar && (
           // Bandeja de aprobaciones como icono, con el conteo encima (como la campana):
           // la tarjeta con texto ocupaba una fila entera aunque no hubiera nada pendiente.
-          <Button asChild variant="outline" size="icon" className="relative">
+          <Button asChild variant="outline" size="icon" className="relative size-8 rounded-md">
             <Link
               href="/autoservicio/aprobaciones"
               title={aprobacionesPendientes > 0 ? `${aprobacionesPendientes} por aprobar` : 'Bandeja de aprobaciones'}
@@ -113,12 +120,14 @@ export default async function NovedadesPage({ searchParams }: { searchParams: Pr
               )}
             </Link>
           </Button>
-        )}
-      />
-
+          )}
+        </div>
+      </header>
       <NovedadesCliente
         tab={tab}
         busqueda={q}
+        desde={desde}
+        hasta={hasta}
         puedeCrear={puedeCrear}
         puedeEditar={puedeEditar}
         puedeEliminar={puedeEliminar}

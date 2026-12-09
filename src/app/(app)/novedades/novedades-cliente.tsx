@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
 import {
   Plus, Search, CircleCheck, ClockPlus, Paperclip, TreePalm, Stethoscope, File, Clock, CreditCard, Check, X, FileCheck, Ban,
@@ -137,9 +137,12 @@ function OrigenSoporte({ autoservicio, docId }: { autoservicio: boolean; docId: 
  */
 export function BuscadorNovedades({ tab, busqueda }: { tab: string; busqueda: string }) {
   const router = useRouter()
+  const parametros = useSearchParams()
   // replace, no push: cada letra no debe quedar como un paso de "atrás".
   const buscar = (texto: string) => {
-    const p = new URLSearchParams({ tab })
+    const p = new URLSearchParams(parametros.toString())
+    p.set('tab', tab)
+    p.delete('q')
     if (texto.trim()) p.set('q', texto.trim())
     router.replace(`/novedades?${p}`, { scroll: false })
   }
@@ -151,7 +154,7 @@ export function BuscadorNovedades({ tab, busqueda }: { tab: string; busqueda: st
         value={q}
         onChange={(e) => setQ(e.target.value)}
         // Corto: en el celular el buscador comparte la fila con el título.
-        placeholder="Nombre o cédula"
+        placeholder="Buscar"
         // El espacio de la X solo cuando hay texto: vacío, el texto guía necesita ese lugar.
         className={cn('h-8 pl-8 text-sm sm:h-9 sm:pl-9', q ? 'pr-8 sm:pr-9' : 'pr-2')}
         aria-label="Buscar novedades de una persona"
@@ -170,8 +173,8 @@ export function BuscadorNovedades({ tab, busqueda }: { tab: string; busqueda: st
   )
 }
 
-export function NovedadesCliente({ tab, busqueda = '', datos, catalogos, puedeCrear, puedeEditar, puedeEliminar = false }: {
-  tab: string; busqueda?: string; datos: Datos; catalogos: Catalogos; puedeCrear: boolean; puedeEditar: boolean; puedeEliminar?: boolean
+export function NovedadesCliente({ tab, busqueda = '', desde = '', hasta = '', datos, catalogos, puedeCrear, puedeEditar, puedeEliminar = false }: {
+  tab: string; busqueda?: string; desde?: string; hasta?: string; datos: Datos; catalogos: Catalogos; puedeCrear: boolean; puedeEditar: boolean; puedeEliminar?: boolean
 }) {
   const [dialogo, setDialogo] = useState<string | null>(null)
 
@@ -179,7 +182,7 @@ export function NovedadesCliente({ tab, busqueda = '', datos, catalogos, puedeCr
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <FiltroTabs tabs={TABS.map((t) => ({ valor: t.v, label: t.l }))} activo={tab} basePath="/novedades" conservar={busqueda ? { q: busqueda } : undefined} />
+          <FiltroTabs tabs={TABS.map((t) => ({ valor: t.v, label: t.l }))} activo={tab} basePath="/novedades" conservar={{ ...(busqueda ? { q: busqueda } : {}), ...(desde ? { desde } : {}), ...(hasta ? { hasta } : {}) }} />
         </div>
         {puedeCrear && tab === 'vacaciones' && (
           <Button size="sm" variant="outline" onClick={() => setDialogo('colectivas')} aria-label="Vacaciones colectivas" title="Vacaciones colectivas (toda la empresa, una sede o un área)">
