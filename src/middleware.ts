@@ -8,6 +8,11 @@ import { getSessionCookie } from 'better-auth/cookies'
 export function middleware(request: NextRequest) {
   const sesion = getSessionCookie(request)
   if (!sesion) {
+    // Una API sin sesión responde 401, no el login: si no, una descarga hecha sin
+    // cookies (gestor de descargas del celular) guarda el HTML del login como "PDF".
+    if (request.nextUrl.pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
+    }
     const url = new URL('/login', request.url)
     return NextResponse.redirect(url)
   }

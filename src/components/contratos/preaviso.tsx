@@ -3,8 +3,9 @@
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { BellRing, Download, FileText, FileUp, PenLine, Pencil, Trash2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { BellRing, Download, Eye, FileText, FileUp, PenLine, Pencil, Trash2 } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { VisorPdf } from '@/components/documentos/visor-pdf'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -14,6 +15,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { descargarDocumento } from '@/lib/descargar-documento'
 import { MAX_PDF_BYTES, mensajePdfPesado, subirPdfTemporal } from '@/lib/archivos'
 import { FilaDocumento, VerDocumento } from '@/components/contratos/fila-documento'
 import { enviarPreavisoContrato, eliminarPreavisoContrato, editarPreavisoContrato } from '@/app/(app)/contratos/preaviso-acciones'
@@ -244,6 +246,7 @@ function MiPreavisoFuera({ p }: { p: PreavisoItem }) {
   const router = useRouter()
   const input = useRef<HTMLInputElement>(null)
   const [g, setG] = useState(false)
+  const [bajando, setBajando] = useState(false)
 
   async function elegir(archivo: File | undefined) {
     if (!archivo || !pdfValido(archivo)) return
@@ -271,8 +274,17 @@ function MiPreavisoFuera({ p }: { p: PreavisoItem }) {
       {p.mensaje && <p className="text-xs text-muted-foreground">{p.mensaje}</p>}
       {!p.respondido && <p className="text-xs text-muted-foreground">Descárgalo, fírmalo o llénalo, y súbelo aquí en PDF.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm" variant="outline">
-          <a href={`/api/documentos/${p.documentoId}?descargar=1`}><Download className="size-4" /> Descargar</a>
+        {/* Verlo sin descargarlo: en el celular es lo primero que se busca. */}
+        <VisorPdf documentoId={p.documentoId} titulo={p.nombre} className={buttonVariants({ size: 'sm' })}>
+          <Eye className="size-4" /> Ver
+        </VisorPdf>
+        <Button size="sm" variant="outline" disabled={bajando} onClick={async () => {
+          setBajando(true)
+          const r = await descargarDocumento(p.documentoId)
+          setBajando(false)
+          if (!r.ok) toast.error(r.error)
+        }}>
+          {bajando ? <Spinner /> : <Download className="size-4" />} Descargar
         </Button>
         {p.respuestaDocId && <VerDocumento documentoId={p.respuestaDocId} titulo={`${p.nombre} (firmado)`} />}
         <Button size="sm" onClick={() => input.current?.click()} disabled={g}>
