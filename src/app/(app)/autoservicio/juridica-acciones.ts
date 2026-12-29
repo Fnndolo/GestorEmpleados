@@ -10,6 +10,7 @@ import { parseFechaISO, hoyBogota } from '@/lib/fechas'
 import { avisarPorRol } from '@/server/notificaciones/avisar'
 import { nombreCorto } from '@/lib/notificaciones/texto'
 import { sumarDiasHabiles, festivosDeRango } from '@/lib/dias-habiles'
+import { cifrarCampo } from '@/server/cifrado'
 
 
 /**
@@ -185,7 +186,7 @@ export const crearMiConsultaReclamo = accion(
         tipo: d.tipo,
         titular: `${colab.nombres} ${colab.apellidos}`,
         colaboradorId: usuario.colaboradorId,
-        descripcion: d.descripcion,
+        descripcion: cifrarCampo(d.descripcion)!,
         fechaRadicacion: hoy,
         fechaLimite,
         estado: 'ABIERTO',

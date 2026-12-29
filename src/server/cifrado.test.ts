@@ -37,3 +37,17 @@ describe('cifrado de campos', async () => {
     expect(() => descifrarCampo('v1:' + b.toString('base64'))).toThrow()
   })
 })
+
+describe('cifrarPendientes', async () => {
+  const { cifrarPendientes, cifrarCampo, estaCifrado } = await import('./cifrado')
+
+  it('cifra en la base solo lo que está en claro y devuelve todo legible', async () => {
+    const guardados: Record<string, string | null> = {}
+    const ya = cifrarCampo('ya cifrado')!
+    const filas = [{ id: 'a', descripcion: 'texto viejo' }, { id: 'b', descripcion: ya }]
+    const r = await cifrarPendientes(filas, 'descripcion', async (id, c) => { guardados[id] = c })
+    expect(Object.keys(guardados)).toEqual(['a'])
+    expect(estaCifrado(guardados.a)).toBe(true)
+    expect(r.map((f) => f.descripcion)).toEqual(['texto viejo', 'ya cifrado'])
+  })
+})

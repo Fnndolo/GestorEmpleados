@@ -11,6 +11,7 @@ import { eliminarDocumento } from '@/server/documentos'
 import { avisar, avisarPorRol, usuarioDeColaborador } from '@/server/notificaciones/avisar'
 import { nombreCorto } from '@/lib/notificaciones/texto'
 import { sumarDiasHabiles, festivosDeRango } from '@/lib/dias-habiles'
+import { cifrarCampo } from '@/server/cifrado'
 
 const v = (s: string | undefined | null) => (s && s !== '' ? s : null)
 
@@ -592,7 +593,7 @@ export const crearConsultaReclamo = accion(
   async (d) => {
     const fechaRad = parseFechaISO(d.fechaRadicacion)!
     await dbAuditado.consultaReclamoDatos.create({
-      data: { tipo: d.tipo, titular: d.titular, descripcion: d.descripcion, fechaRadicacion: fechaRad, fechaLimite: plazoHabeasData(fechaRad, d.tipo), estado: 'ABIERTO' },
+      data: { tipo: d.tipo, titular: d.titular, descripcion: cifrarCampo(d.descripcion)!, fechaRadicacion: fechaRad, fechaLimite: plazoHabeasData(fechaRad, d.tipo), estado: 'ABIERTO' },
     })
     revalidatePath('/juridica')
   },
@@ -615,7 +616,7 @@ export const editarConsultaReclamo = accion(
     const fechaRad = parseFechaISO(d.fechaRadicacion)!
     await dbAuditado.consultaReclamoDatos.update({
       where: { id: d.id },
-      data: { tipo: d.tipo, titular: d.titular, descripcion: d.descripcion, fechaRadicacion: fechaRad, fechaLimite: plazoHabeasData(fechaRad, d.tipo) },
+      data: { tipo: d.tipo, titular: d.titular, descripcion: cifrarCampo(d.descripcion)!, fechaRadicacion: fechaRad, fechaLimite: plazoHabeasData(fechaRad, d.tipo) },
     })
     revalidatePath('/juridica')
     revalidatePath('/autoservicio/juridica')

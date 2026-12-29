@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { Encabezado } from '@/components/shell/encabezado'
 import { JuridicaCliente } from './juridica-cliente'
 import { formatFechaISO } from '@/lib/fechas'
+import { cifrarPendientes } from '@/server/cifrado'
 
 export const metadata = { title: 'Jurídica · Smart Gadgets RH' }
 
@@ -13,7 +14,7 @@ export default async function JuridicaPage({ searchParams }: { searchParams: Pro
   const puedeEditar = tienePermiso(usuario, 'juridica', 'EDITAR')
   const puedeEliminar = tienePermiso(usuario, 'juridica', 'ELIMINAR')
 
-  const [documentos, disciplinarios, denuncias, consultas] = await Promise.all([
+  const [documentos, disciplinarios, denuncias, consultasBD] = await Promise.all([
     prisma.documentoLegal.findMany({
       orderBy: { creadoEn: 'desc' },
       take: 100,
@@ -23,6 +24,9 @@ export default async function JuridicaPage({ searchParams }: { searchParams: Pro
     prisma.denunciaAcoso.findMany({ orderBy: { creadoEn: 'desc' }, take: 100 }),
     prisma.consultaReclamoDatos.findMany({ orderBy: { fechaRadicacion: 'desc' }, take: 100 }),
   ])
+  // La descripción de habeas data se guarda cifrada; los registros antiguos se cifran aquí.
+  const consultas = await cifrarPendientes(consultasBD, 'descripcion', (id, descripcion) =>
+    prisma.consultaReclamoDatos.update({ where: { id }, data: { descripcion: descripcion! } }))
 
   return (
     <div className="max-w-6xl">

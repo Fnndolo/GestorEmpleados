@@ -63,3 +63,22 @@ export function descifrarCampo(valor: string | null | undefined): string | null 
 
 /** ¿El valor ya está cifrado? (para migraciones de datos existentes). */
 export const estaCifrado = (valor: string | null | undefined) => !!valor?.startsWith(PREFIJO)
+
+/**
+ * Cifra en la base los registros que aún tienen el valor en claro (datos
+ * anteriores al cifrado). Solo el servidor tiene la llave, así que la migración
+ * la hace la propia app al leer. Va con `prisma` y no con `dbAuditado` a
+ * propósito: el diff de auditoría guardaría el valor en claro como "antes".
+ * Devuelve los registros con el valor ya descifrado para mostrarlo.
+ */
+export async function cifrarPendientes<T extends { id: string }, K extends keyof T & string>(
+  filas: T[],
+  campo: K,
+  guardar: (id: string, cifrado: string | null) => Promise<unknown>,
+): Promise<T[]> {
+  for (const f of filas) {
+    const v = f[campo] as unknown as string | null
+    if (v && !estaCifrado(v)) await guardar(f.id, cifrarCampo(v))
+  }
+  return filas.map((f) => ({ ...f, [campo]: descifrarCampo(f[campo] as unknown as string | null) }))
+}

@@ -4,6 +4,7 @@ import { Encabezado } from '@/components/shell/encabezado'
 import { formatFechaCorta } from '@/lib/fechas'
 import { CanalEtico } from './canal-etico'
 import { MisHabeas } from './mis-habeas'
+import { cifrarPendientes } from '@/server/cifrado'
 
 export const metadata = { title: 'Canal ético y habeas data · Smart Gadgets RH' }
 
@@ -17,13 +18,16 @@ export default async function AutoservicioJuridicaPage({ searchParams }: { searc
 
   // La lista de solicitudes solo aplica a habeas data (la denuncia es confidencial y no se lista).
   const verHabeas = vista !== 'anti-acoso'
-  const misHabeas = verHabeas && usuario.colaboradorId
+  const misHabeasBD = verHabeas && usuario.colaboradorId
     ? await prisma.consultaReclamoDatos.findMany({
         where: { colaboradorId: usuario.colaboradorId },
         orderBy: { fechaRadicacion: 'desc' },
         select: { id: true, tipo: true, estado: true, descripcion: true, fechaRadicacion: true, fechaLimite: true, respuesta: true, respondidaEn: true },
       })
     : []
+  // La descripción se guarda cifrada (ver src/server/cifrado.ts).
+  const misHabeas = await cifrarPendientes(misHabeasBD, 'descripcion', (id, descripcion) =>
+    prisma.consultaReclamoDatos.update({ where: { id }, data: { descripcion: descripcion! } }))
 
   return (
     <div className="max-w-3xl">
