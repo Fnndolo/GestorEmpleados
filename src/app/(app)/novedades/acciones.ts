@@ -23,6 +23,7 @@ import { saldoVacaciones } from '@/server/vacaciones'
 import { comprobanteExigido, avisarComprobanteRequerido, avisarComprobanteRevisado } from '@/server/comprobante-permiso'
 import { validarFechasIncapacidad, exigirNoLiquidadaEnNominaCerrada, guardarSoporteIncapacidad } from '@/server/incapacidades'
 import { eliminarDocumento } from '@/server/documentos'
+import { cifrarCampo } from '@/server/cifrado'
 
 const v = (s: string | undefined | null) => (s && s !== '' ? s : null)
 
@@ -59,7 +60,7 @@ export const registrarIncapacidad = accion(
       data: {
         colaboradorId: d.colaboradorId, tipo: d.tipo, fechaInicio: inicio, fechaFin: fin,
         dias: diasCalendario(d.fechaInicio, d.fechaFin),
-        diagnosticoCie10: v(d.diagnosticoCie10), entidad: v(d.entidad),
+        diagnosticoCie10: cifrarCampo(v(d.diagnosticoCie10)), entidad: v(d.entidad),
         esProrroga: d.esProrroga, observaciones: v(d.observaciones),
       },
     })
@@ -99,7 +100,7 @@ export const editarIncapacidad = accion(
       where: { id: d.id },
       data: {
         tipo: d.tipo, fechaInicio: inicio, fechaFin: fin, dias: diasCalendario(d.fechaInicio, d.fechaFin),
-        diagnosticoCie10: v(d.diagnosticoCie10), entidad: v(d.entidad), esProrroga: d.esProrroga, observaciones: v(d.observaciones),
+        diagnosticoCie10: cifrarCampo(v(d.diagnosticoCie10)), entidad: v(d.entidad), esProrroga: d.esProrroga, observaciones: v(d.observaciones),
       },
     })
     if (d.soporte) {

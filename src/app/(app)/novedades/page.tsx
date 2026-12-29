@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { urlFoto } from '@/lib/foto'
 import { filtrosRangoNovedades, leerRangoNovedades } from '@/lib/novedades-fechas'
 import { FiltroFechasNovedades } from './filtro-fechas'
+import { descifrarCampo } from '@/server/cifrado'
 
 export const metadata = { title: 'Novedades · Smart Gadgets RH' }
 
@@ -146,7 +147,7 @@ export default async function NovedadesPage({ searchParams }: { searchParams: Pr
             return {
               id: x.id, colaborador: nombre(x.colaborador), colaboradorId: x.colaborador.id, fotoUrl: urlFoto(x.colaborador.id, x.colaborador.fotoPath, true),
               tipo: x.tipo, fechaInicio: formatFechaISO(x.fechaInicio), fechaFin: formatFechaISO(x.fechaFin), dias: x.dias,
-              entidad: x.entidad, diagnosticoCie10: puedeVerSalud ? x.diagnosticoCie10 : null, esProrroga: x.esProrroga, observaciones: x.observaciones,
+              entidad: x.entidad, diagnosticoCie10: puedeVerSalud ? descifrarCampo(x.diagnosticoCie10) : null, esProrroga: x.esProrroga, observaciones: x.observaciones,
               desdeAutoservicio: !!x.solicitudId, soporteDocId: puedeVerSalud ? doc : null, conSoporte: !!doc,
             }
           }),
